@@ -37,30 +37,7 @@ def n_shape_margins_unrounded(x, a, b1, bx2, bx3, c1, cx2, cx3):
     return a + b1*np.heaviside(x-c1, 0.5) - b1*bx2*np.heaviside(x-(c1+1+cx2*(max(x)-c1-3)), 0.5) + b1*bx3*np.heaviside(x-((c1+1+cx2*(max(x)-c1-3))+1+cx3*(max(x)-(c1+1+cx2*(max(x)-c1-3))-2)), 0.5)
 
 
-def iterative_wilcoxon_old(x, y, x_labels, y_labels, alternative, iterations):
-    p = []
-    pmedians = []
-    T = []
-    Tmedians = []
-    z = []
-    zmedians = []
-    for i in trange(iterations):
-        x_sample = []
-        y_sample = []
-        for label in np.unique(x_labels):
-            x_individual = [x[i] for i in range(len(x)) if x_labels[i] == label]
-            y_individual = [y[i] for i in range(len(y)) if y_labels[i] == label]
-            n = min(len(x_individual), len(y_individual))
-            x_sample += list(np.random.choice(x_individual, size=n, replace=False))
-            y_sample += list(np.random.choice(y_individual, size=n, replace=False))
-        w = scipy.stats.wilcoxon(x_sample, y_sample, alternative=alternative, method='approx')
-        p.append(w.pvalue)
-        pmedians.append(np.median(p))
-        T.append(w.statistic)
-        Tmedians.append(np.median(T))
-        z.append(w.zstatistic)
-        zmedians.append(np.median(z))
-    return np.median(p), pmedians, p, np.median(T), Tmedians, T, np.median(z), zmedians, z
+# Statistical methods
 
 def wilcoxon_iteration(x, y, x_labels, y_labels, alternative, p, T, z):
     x_sample = []
@@ -93,26 +70,6 @@ def iterative_wilcoxon(x, y, x_labels, y_labels, alternative, iterations):
         T = list(T)
         z = list(z)
     return np.median(p), p, np.median(T), T, np.median(z), z
-
-def iterative_wilcoxon_unlabeled_old(x, y, alternative, iterations):
-    p = []
-    pmedians = []
-    T = []
-    Tmedians = []
-    z = []
-    zmedians = []
-    for i in trange(iterations):
-        n = min(len(x), len(y))
-        x_sample = list(np.random.choice(x, size=n, replace=False))
-        y_sample = list(np.random.choice(y, size=n, replace=False))
-        w = scipy.stats.wilcoxon(x_sample, y_sample, alternative=alternative, method='approx')
-        p.append(w.pvalue)
-        pmedians.append(np.median(p))
-        T.append(w.statistic)
-        Tmedians.append(np.median(T))
-        z.append(w.zstatistic)
-        zmedians.append(np.median(z))
-    return np.median(p), pmedians, p, np.median(T), Tmedians, T, np.median(z), zmedians, z
 
 def wilcoxon_unlabeled_iteration(x, y, alternative, p, T, z):
     n = n = min(len(x), len(y))
@@ -180,6 +137,37 @@ def IQR_CI(data, confidence):
     # If the data are not independent of each other, this will overestimate the uncertainty.
     # That's more honest than underestimating it.
     return lo3 - hi1, hi3 - lo1
+
+def ICC_rothery(data, multiprocess=True):
+    # Based on https://doi.org/10.1093/biomet/66.3.629
+    k = len(data)
+    rankedlabels = [x[0] for x in sorted([(label, value) for label, sublist in enumerate(data) for value in sublist], key=lambda x: x[1])]
+    N = len(rankedlabels)
+    def C(alpha, out):
+        n = len(data[alpha])
+        R_alpha = [R for R, beta in enumerate(rankedlabels) if beta == alpha]
+        out.append(1/2 * (N - n) * n * (n - 1) + 1/6 * n * (n**2 - 1) - 1/2 * sum([sum([abs(R_alpha[j] - R_alpha[i]) for j in range(n)]) for i in range(n)]))
+    if multiprocess:
+        with Manager() as manager:
+            C_alpha = manager.list()
+            processes = []
+            for alpha in range(k):
+                pr = Process(target=C, args=(alpha, C_alpha))
+                pr.start()
+                processes.append(pr)
+            for pr in processes:
+                pr.join()
+                pr.close()
+            C_alpha = list(C_alpha)
+    else:
+        C_alpha = []
+        for alpha in range(k):
+            C(alpha, C_alpha)
+    S3 = 0
+    for alpha in range(k):
+        n = len(data[alpha])
+        S3 += 1/2 * n * (n-1) * (N - n)
+    return sum(C_alpha) / S3
 
 sample_rate = 64
 before_arousal = 10
