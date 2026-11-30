@@ -12,4 +12,6 @@ Dependencies (version numbers refer to the versions I used. Newer or older may a
 * tqdm (4.59.0)
 * openpyxl (3.0.9)
 * statsmodels (0.12.2)
+* tabulate (0.9.0)
+* python-docx (1.2.0)
 * pandas (1.5.2)
